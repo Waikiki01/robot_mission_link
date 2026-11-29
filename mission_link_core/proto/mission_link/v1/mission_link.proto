@@ -1,0 +1,219 @@
+// Copyright 2026 Danial Zaidi
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+// Mission Link wire schema, version 1.
+//
+// Every frame on the wire is a fixed 28-byte binary header (see
+// mission_link_core/protocol/frame.hpp) followed by exactly one of the
+// messages below, selected by the header's message-type field:
+//
+//   HELLO      -> Hello          (robot -> server, first frame of a connection)
+//   HELLO_ACK  -> HelloAck       (server -> robot)
+//   DATA       -> SensorData     (robot -> server)
+//   ACK        -> Ack            (server -> robot, for frames flagged ACK_REQUIRED)
+//   HEARTBEAT  -> Heartbeat      (both directions; the server echoes the robot's)
+//   GOODBYE    -> Goodbye        (either direction, graceful close)
+//   FRAGMENT   -> raw bytes      (robot -> server, piece of a large DATA frame;
+//                                 only if HelloAck.supports_fragments)
+//
+// Schema evolution rules: never renumber or reuse a field number; only add
+// optional fields. Breaking changes require a new package (mission_link.v2)
+// and a new protocol version in the frame header.
+
+syntax = "proto3";
+
+package mission_link.v1;
+
+option optimize_for = SPEED;
+
+// ---------------------------------------------------------------------------
+// Common types
+// ---------------------------------------------------------------------------
+
+message Header {
+  // Sensor timestamp copied from the ROS message header (ROS time, ns).
+  int64 stamp_ns = 1;
+  string frame_id = 2;
+}
+
+message Vector3 {
+  double x = 1;
+  double y = 2;
+  double z = 3;
+}
+
+message Quaternion {
+  double x = 1;
+  double y = 2;
+  double z = 3;
+  double w = 4;
+}
+
+// ---------------------------------------------------------------------------
+// Sensor payloads
+// ---------------------------------------------------------------------------
+
+message ImuSample {
+  Header header = 1;
+  Quaternion orientation = 2;
+  Vector3 angular_velocity = 3;     // rad/s
+  Vector3 linear_acceleration = 4;  // m/s^2
+  // Row-major 3x3 covariances, as in sensor_msgs/Imu. Element 0 == -1 means
+  // "not provided" for that quantity.
+  repeated double orientation_covariance = 5;
+  repeated double angular_velocity_covariance = 6;
+  repeated double linear_acceleration_covariance = 7;
+}
+
+message GnssFix {
+  enum Status {
+    STATUS_NO_FIX = 0;
+    STATUS_FIX = 1;
+    STATUS_SBAS_FIX = 2;
+    STATUS_GBAS_FIX = 3;
+  }
+  Header header = 1;
+  Status status = 2;
+  uint32 service = 3;  // sensor_msgs/NavSatStatus service bit mask
+  double latitude_deg = 4;
+  double longitude_deg = 5;
+  double altitude_m = 6;
+  repeated double position_covariance = 7;  // row-major 3x3, ENU, m^2
+  uint32 position_covariance_type = 8;
+}
+
+message PointCloud {
+  enum Layout {
+    LAYOUT_UNSPECIFIED = 0;
+    // Little-endian IEEE-754 float32 tuples [x, y, z, intensity].
+    LAYOUT_XYZI_F32 = 1;
+  }
+  Header header = 1;
+  Layout layout = 2;
+  uint32 point_count = 3;
+  bytes points = 4;
+  // Points in the source message (before filtering / down-sampling).
+  uint32 source_point_count = 5;
+  // Voxel edge length used for down-sampling, 0 when disabled.
+  float voxel_size_m = 6;
+  Vector3 min_bound = 7;
+  Vector3 max_bound = 8;
+}
+
+message Image {
+  enum Format {
+    FORMAT_UNSPECIFIED = 0;
+    FORMAT_RAW = 1;            // uncompressed, see raw_encoding / raw_step
+    FORMAT_JPEG = 2;
+    FORMAT_PNG = 3;
+    FORMAT_METADATA_ONLY = 4;  // no pixel data was transmitted
+  }
+  Header header = 1;
+  uint32 width = 2;              // of the transmitted image
+  uint32 height = 3;
+  Format format = 4;
+  bytes data = 5;
+  string source_encoding = 6;    // sensor_msgs/Image encoding at the source
+  uint32 source_width = 7;
+  uint32 source_height = 8;
+  uint32 source_size_bytes = 9;
+  string raw_encoding = 10;      // only for FORMAT_RAW
+  uint32 raw_step = 11;          // only for FORMAT_RAW
+}
+
+message Odometry {
+  Header header = 1;
+  string child_frame_id = 2;
+  Vector3 position = 3;
+  Quaternion orientation = 4;
+  Vector3 linear_velocity = 5;
+  Vector3 angular_velocity = 6;
+}
+
+// Fallback for ROS types without a native mapping: the ROS 2 CDR-serialized
+// message, so a ROS-aware consumer can still decode it losslessly.
+message RawRosMessage {
+  string ros_type = 1;  // e.g. "novatel_gps_msgs/msg/Inspvax"
+  string serialization_format = 2;  // "cdr"
+  bytes data = 3;
+}
+
+message SensorData {
+  // Index into Hello.channels of the current session.
+  uint32 channel_id = 1;
+  // Robot wall-clock time (ns since Unix epoch) at which the bridge received
+  // the ROS message. Used for end-to-end latency measurement.
+  int64 capture_time_ns = 2;
+
+  oneof payload {
+    ImuSample imu = 10;
+    GnssFix gnss = 11;
+    PointCloud point_cloud = 12;
+    Image image = 13;
+    Odometry odometry = 14;
+    RawRosMessage raw = 15;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Session control
+// ---------------------------------------------------------------------------
+
+message ChannelInfo {
+  uint32 id = 1;
+  string name = 2;
+  string topic = 3;
+  string ros_type = 4;
+  bool reliable = 5;
+  int32 priority = 6;
+}
+
+message Hello {
+  string robot_id = 1;
+  // Random per-process identifier. It is kept across reconnects so the server
+  // can de-duplicate retransmitted reliable frames.
+  uint64 session_id = 2;
+  string client_version = 3;
+  repeated ChannelInfo channels = 4;
+}
+
+message HelloAck {
+  bool accepted = 1;
+  string reason = 2;
+  string server_id = 3;
+  // True when the server recognised session_id from an earlier connection.
+  bool session_resumed = 4;
+  // Server reassembles FRAGMENT frames; the robot may split large DATA
+  // frames so higher-priority data can overtake them.
+  bool supports_fragments = 5;
+  // Reliable sequence numbers remembered for de-duplication. The robot must
+  // keep fewer reliable frames than this in flight, or a retransmission could
+  // fall outside the window and be delivered twice.
+  uint32 dedup_window = 6;
+}
+
+message Ack {
+  repeated uint64 sequences = 1;
+}
+
+message Heartbeat {
+  int64 sent_time_ns = 1;
+  // Set by the server to the sent_time_ns of the heartbeat it is answering,
+  // letting the robot compute the round-trip time.
+  int64 echo_time_ns = 2;
+}
+
+message Goodbye {
+  string reason = 1;
+}

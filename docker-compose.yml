@@ -1,0 +1,42 @@
+# Full stack in containers: Mission Planner server + bridge + data source.
+#
+#   docker compose up mission_planner bridge                 # then play a bag on the host
+#   docker compose --profile sim up                          # with the HK sensor simulator
+#   BAG=/abs/path/to/HK-Data20190426-2 docker compose --profile bag up
+#
+# Host networking + host IPC keep ROS 2 DDS discovery and shared-memory
+# transport working between containers and the host (Linux).
+
+x-common: &common
+  image: robot_mission_link:latest
+  network_mode: host
+  ipc: host
+  tty: true
+  environment:
+    - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
+
+services:
+  mission_planner:
+    <<: *common
+    build: .
+    command: ["mission_planner_server", "--port", "9750", "--print-rate", "2"]
+
+  bridge:
+    <<: *common
+    depends_on: [mission_planner]
+    command: ["ros2", "launch", "mission_link_bridge", "bridge.launch.py",
+              "server_host:=127.0.0.1", "server_port:=9750"]
+
+  simulator:
+    <<: *common
+    profiles: ["sim"]
+    depends_on: [bridge]
+    command: ["ros2", "run", "mission_link_bridge", "hk_sensor_simulator"]
+
+  bag_player:
+    <<: *common
+    profiles: ["bag"]
+    depends_on: [bridge]
+    volumes:
+      - ${BAG:-./data/bag}:/data/bag:ro
+    command: ["bash", "-c", "sleep 3 && ros2 bag play /data/bag"]

@@ -1,0 +1,132 @@
+# Mission Link bridge configuration for the UrbanLoco Hong Kong dataset
+# HK-Data20190426-2 (file 20190331WH_0.db3, 261 s). Topics as actually
+# recorded in the bag (verified from its metadata.yaml; note they differ
+# from the dataset README, which lists /ublox_node/fix):
+#
+#   /navsat/fix              sensor_msgs/NavSatFix          1 Hz  GNSS receiver
+#   /novatel/pvafix          sensor_msgs/NavSatFix          1 Hz  NovAtel SPAN-CPT (RTK/INS)
+#   /navsat/odom             nav_msgs/Odometry              1 Hz
+#   /novatel_data/inspvax    novatel_oem7_msgs/INSPVAX      1 Hz  (also inscov, bestpos,
+#                                                                  corrimudata)
+#   /imu/data                sensor_msgs/Imu              100 Hz  Xsens MTi-10
+#   /velodyne_points         sensor_msgs/PointCloud2       10 Hz  Velodyne HDL-32E
+#   /camera/image_color      sensor_msgs/Image             10 Hz  1920x1200
+#
+# Playing the novatel_oem7_msgs topics requires the message package:
+#   sudo apt install ros-jazzy-novatel-oem7-msgs
+#
+# Design notes
+#  * GNSS (and the SPAN-CPT INS solution) are low-rate, high-value data for a
+#    mission planner -> "reliable": ACKed, retransmitted, survive reconnects.
+#  * IMU / LiDAR / camera are high-rate streams where a fresh sample
+#    supersedes a stale one -> "best_effort" with small queues + max_age.
+#  * Priorities make sure position data is never stuck behind a 100 kB
+#    LiDAR frame on a congested uplink.
+#  * LiDAR is voxel-filtered and the camera JPEG-compressed + downscaled:
+#    ~10 MB/s raw LiDAR and ~70 MB/s raw camera would not fit a real
+#    robot-to-cloud link.
+#  * type: "auto" detects each topic's message type from the ROS graph when
+#    the bag starts playing, so the same file works whether the dataset
+#    stores e.g. the camera as sensor_msgs/Image or CompressedImage. Pin an
+#    explicit type (e.g. "sensor_msgs/msg/Imu") to subscribe immediately.
+/**:
+  ros__parameters:
+    robot_id: "hk_vehicle_01"
+
+    server:
+      protocol: "tcp"
+      host: "127.0.0.1"
+      port: 9750
+      connect_timeout_ms: 2000
+
+    link:
+      handshake_timeout_ms: 3000
+      heartbeat_interval_ms: 1000
+      liveness_timeout_ms: 3500     # > 3 heartbeats
+      ack_timeout_ms: 2000
+      max_unacked: 1024
+      max_payload_bytes: 16777216   # 16 MiB
+      max_unsent_bytes: 16384       # kernel backlog cap: bounds head-of-line blocking
+      fragment_bytes: 16384         # large frames are fragmented; GNSS can overtake them
+      shutdown_flush_ms: 1000
+      backoff_initial_ms: 250
+      backoff_max_ms: 5000
+
+    tcp:
+      no_delay: true
+      keepalive: true
+      user_timeout_ms: 10000
+
+    log:
+      tx_period_ms: 1000    # one "TX" line per channel per second
+      stats_period_s: 5.0
+
+    channels: ["gnss", "span_fix", "odom", "ins", "imu", "lidar", "camera"]
+
+    gnss:
+      topic: "/navsat/fix"
+      type: "auto"          # expected: sensor_msgs/msg/NavSatFix
+      reliability: "reliable"
+      priority: 100
+      queue_depth: 600      # 10 min of 1 Hz fixes buffered during an outage
+      max_rate_hz: 0.0
+      max_age_ms: 0         # never expire reliable data
+
+    span_fix:
+      topic: "/novatel/pvafix"
+      type: "auto"          # expected: sensor_msgs/msg/NavSatFix (RTK/INS)
+      reliability: "reliable"
+      priority: 95
+      queue_depth: 600
+
+    odom:
+      topic: "/navsat/odom"
+      type: "auto"          # expected: nav_msgs/msg/Odometry
+      reliability: "reliable"
+      priority: 90
+      queue_depth: 600
+
+    ins:
+      topic: "/novatel_data/inspvax"
+      type: "auto"          # novatel_oem7_msgs/msg/INSPVAX: no native mapping,
+      encoding: "raw"       # forwarded losslessly as CDR bytes
+      reliability: "reliable"
+      priority: 85
+      queue_depth: 600
+
+    imu:
+      topic: "/imu/data"
+      type: "auto"          # expected: sensor_msgs/msg/Imu
+      reliability: "best_effort"
+      priority: 50
+      queue_depth: 200      # 2 s at 100 Hz
+      max_rate_hz: 0.0      # forward full 100 Hz
+      max_age_ms: 500
+      qos_depth: 50
+
+    lidar:
+      topic: "/velodyne_points"
+      type: "auto"          # expected: sensor_msgs/msg/PointCloud2
+      reliability: "best_effort"
+      priority: 10
+      queue_depth: 2
+      max_rate_hz: 10.0
+      max_age_ms: 300
+      qos_depth: 2
+      voxel_size: 0.2
+      max_points: 40000
+      min_range: 1.0        # drop returns from the vehicle itself
+      max_range: 80.0       # HDL-32E rated range
+
+    camera:
+      topic: "/camera/image_color"
+      type: "auto"          # expected: sensor_msgs/msg/Image
+      reliability: "best_effort"
+      priority: 5
+      queue_depth: 2
+      max_rate_hz: 5.0
+      max_age_ms: 500
+      qos_depth: 2
+      image_format: "jpeg"
+      jpeg_quality: 70
+      max_width: 960

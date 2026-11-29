@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    name: build + test (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    container: ros:jazzy-ros-base
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src/robot_mission_link
+      - name: Install dependencies
+        run: |
+          apt-get update
+          rosdep update --rosdistro jazzy
+          rosdep install --from-paths src --ignore-src -y --rosdistro jazzy
+      - name: Build (warnings are errors)
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build --cmake-args -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMISSION_LINK_WERROR=ON
+      - name: Test (unit, end-to-end, launch integration, linters)
+        run: |
+          source install/setup.bash
+          colcon test --event-handlers console_cohesion+
+          colcon test-result --verbose
+
+  sanitizers:
+    name: ASan + UBSan (core + server)
+    runs-on: ubuntu-24.04
+    container: ros:jazzy-ros-base
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src/robot_mission_link
+      - run: |
+          apt-get update
+          rosdep update --rosdistro jazzy
+          rosdep install --from-paths src --ignore-src -y --rosdistro jazzy
+      - run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build --packages-up-to mission_link_server \
+            --cmake-args -DCMAKE_BUILD_TYPE=Debug -DMISSION_LINK_SANITIZE=ON
+          source install/setup.bash
+          colcon test --packages-select mission_link_core mission_link_server \
+            --ctest-args -R "test_(frame|crc32|backoff|link_client|end_to_end)"
+          colcon test-result --verbose
+
+  docker:
+    name: multi-arch image (amd64 + arm64)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: false
+          tags: robot_mission_link:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
