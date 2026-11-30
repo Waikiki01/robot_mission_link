@@ -110,9 +110,11 @@
       reliability: "best_effort"
       priority: 10
       queue_depth: 2
-      max_rate_hz: 10.0
+      max_rate_hz: 0.0      # no cap: the sensor is already 10 Hz. A 10 Hz cap
+                            # dropped scans that DDS delivered in bursts.
       max_age_ms: 300
-      qos_depth: 2
+      qos_depth: 10         # absorbs DDS delivery bursts of ~2 MB scans during
+                            # playback (with 2, a third of the scans were lost)
       voxel_size: 0.2
       max_points: 40000
       min_range: 1.0        # drop returns from the vehicle itself

@@ -327,6 +327,13 @@ message. Measured at full HK resolution: a best-effort subscription received
 its reliability (reliable for `ros2 bag play` and most drivers, best-effort
 otherwise). The same run then reaches the **full 10 Hz** on both streams.
 
+History depth matters too. In a full playback of the bag, DDS sometimes
+delivers the ~2 MB LiDAR scans in bursts. With a 2-deep subscription queue
+(plus a 10 Hz rate cap that dropped the second scan of each burst), only
+**67 % of the scans** reached the server in some stretches of the drive.
+With `qos_depth: 10` and no cap on an already-10 Hz sensor, **2 446 of 2 447
+scans** arrive over the whole recording.
+
 ### 5.4 Constrained uplinks (measured)
 
 A robot's uplink (LTE, mesh radio, Wi-Fi at range) is often far below the
