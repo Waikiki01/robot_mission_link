@@ -42,8 +42,9 @@ A reference server prints everything it receives in the terminal.
 - **Multi-architecture.** Endian-explicit wire format and a dependency-light
   build. Multi-arch Docker image (amd64 + arm64). The CI matrix runs on x86-64
   and AArch64 runners.
-- **Validated on the real dataset** (`HK-Data20190426-2`, first 245 s of
-  the 261 s recording) and with 92 unit,
+- **Validated on the complete real dataset** (`HK-Data20190426-2`, all 261 s
+  and 33 149 messages: every GNSS, odometry, INS and LiDAR message delivered)
+  and with 92 unit,
   end-to-end and launch-integration tests plus the ROS 2 linters (332 checks
   in total). Clean under ASan, UBSan and TSan, and revised after an
   independent code review.
@@ -597,8 +598,10 @@ Sanitizers: build with `-DMISSION_LINK_SANITIZE=ON` (ASan + UBSan) or
 `-DCMAKE_CXX_FLAGS=-fsanitize=thread` (TSan). The core and server suites run
 clean under all three.
 
-Beyond the automated suite, the system was validated by playing the real
-`HK-Data20190426-2` bag end-to-end, by a server-kill/restart test during
+Beyond the automated suite, the system was validated by playing the complete
+`HK-Data20190426-2` bag end-to-end (server totals: GNSS, SPAN, odometry and
+INS 261/261 each, LiDAR 2 607/2 607, IMU 26 102/26 103, camera at its 5 Hz
+cap, 0 duplicates or errors), by a server-kill/restart test during
 playback (no reliable data lost or duplicated), by constrained-link runs at 2
 and 1 Mbit/s ([§5.4](#54-constrained-uplinks-measured)), and by an
 independent code review. Its findings (slow-link false disconnects, exceptions
