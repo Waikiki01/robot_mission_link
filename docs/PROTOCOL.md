@@ -73,22 +73,24 @@ delivered twice.
 
 ## 3. Session lifecycle
 
-```mermaid
-sequenceDiagram
-    participant R as Robot (LinkClient)
-    participant S as Mission Planner server
-    R->>S: TCP connect (timeout, back-off on failure)
-    R->>S: HELLO {robot_id, session_id, channels[]}
-    S-->>R: HELLO_ACK {accepted, session_resumed}
-    Note over R: retransmit every un-ACKed reliable frame
-    loop streaming
-        R->>S: DATA seq=n (best-effort)
-        R->>S: DATA seq=n+1 [ACK_REQUIRED]
-        S-->>R: ACK [n+1, ...]   (batched)
-        R->>S: HEARTBEAT {sent_time}
-        S-->>R: HEARTBEAT {echo_time}  → RTT
-    end
-    R->>S: GOODBYE {"client shutdown"}
+```
+Robot (LinkClient)                                   Mission Planner server
+       │──── TCP connect (timeout, back-off on failure) ───►│
+       │──── HELLO {robot_id, session_id, channels[]} ─────►│
+       │◄─── HELLO_ACK {accepted, session_resumed,  ────────│
+       │                supports_fragments, dedup_window}   │
+       │     (retransmit every un-ACKed reliable frame)     │
+       │                                                    │
+       │  ┌─ streaming ──────────────────────────────────┐  │
+       │──── DATA seq=n          (best-effort) ────────────►│
+       │──── DATA seq=n+1        [ACK_REQUIRED] ───────────►│
+       │──── FRAGMENT seq=n+2    (pieces of a large frame) ►│
+       │◄─── ACK [n+1, …]        (batched) ─────────────────│
+       │──── HEARTBEAT {sent_time} ────────────────────────►│
+       │◄─── HEARTBEAT {echo_time}  → RTT ──────────────────│
+       │  └──────────────────────────────────────────────┘  │
+       │                                                    │
+       │──── GOODBYE {"client shutdown"} ──────────────────►│
 ```
 
 Rules:

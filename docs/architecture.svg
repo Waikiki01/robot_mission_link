@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 420" font-family="Helvetica, Arial, sans-serif">
+  <title>robot_mission_link architecture</title>
+  <defs>
+    <marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#15202b"/></marker>
+    <marker id="hn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0f8a72"/></marker>
+    <marker id="hb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b4660b"/></marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="420" fill="#ffffff"/>
+
+  <!-- Sensors -->
+  <rect x="14" y="140" width="140" height="110" rx="8" fill="#e9eef1" stroke="#b9c4cc" stroke-width="1.5"/>
+  <text x="84" y="175" text-anchor="middle" font-size="15" font-weight="700" fill="#15202b">Robot sensors</text>
+  <text x="84" y="197" text-anchor="middle" font-size="12" fill="#55636f">played back from</text>
+  <text x="84" y="214" text-anchor="middle" font-size="12" fill="#55636f">HK-Data20190426-2</text>
+  <text x="84" y="234" text-anchor="middle" font-size="11.5" font-family="Menlo, Consolas, monospace" fill="#55636f">ros2 bag play</text>
+  <line x1="154" y1="195" x2="186" y2="195" stroke="#15202b" stroke-width="1.8" marker-end="url(#h)"/>
+
+  <!-- Topics -->
+  <rect x="190" y="74" width="172" height="262" rx="8" fill="#e9eef1" stroke="#b9c4cc" stroke-width="1.5"/>
+  <text x="276" y="104" text-anchor="middle" font-size="15" font-weight="700" fill="#15202b">ROS 2 topics</text>
+  <g font-size="11.5" font-family="Menlo, Consolas, monospace" fill="#55636f">
+    <text x="204" y="134" xml:space="preserve">/navsat/fix</text>
+    <text x="352" y="134" text-anchor="end">1 Hz</text>
+    <text x="204" y="156" xml:space="preserve">/novatel/pvafix</text>
+    <text x="352" y="156" text-anchor="end">1 Hz</text>
+    <text x="204" y="178" xml:space="preserve">/navsat/odom</text>
+    <text x="352" y="178" text-anchor="end">1 Hz</text>
+    <text x="204" y="200" xml:space="preserve">/novatel_data/</text>
+    <text x="204" y="216" xml:space="preserve">  inspvax</text>
+    <text x="352" y="216" text-anchor="end">1 Hz</text>
+    <text x="204" y="238" xml:space="preserve">/imu/data</text>
+    <text x="352" y="238" text-anchor="end">100 Hz</text>
+    <text x="204" y="260" xml:space="preserve">/velodyne_points</text>
+    <text x="352" y="276" text-anchor="end">10 Hz</text>
+    <text x="204" y="298" xml:space="preserve">/camera/</text>
+    <text x="204" y="314" xml:space="preserve">  image_color</text>
+    <text x="352" y="314" text-anchor="end">10 Hz</text>
+  </g>
+  <line x1="362" y1="128" x2="414" y2="128" stroke="#15202b" stroke-width="1.8" marker-end="url(#h)"/>
+
+  <!-- Robot process -->
+  <rect x="400" y="24" width="316" height="376" rx="10" fill="none" stroke="#8796a2" stroke-width="1.2" stroke-dasharray="5 4"/>
+  <text x="414" y="46" font-size="12" fill="#55636f">ROBOT · one process: sensor_bridge_node</text>
+
+  <rect x="418" y="62" width="286" height="130" rx="8" fill="#e3ecfb" stroke="#2563c9" stroke-width="1.5"/>
+  <text x="434" y="88" font-size="15" font-weight="700" fill="#15202b">Bridge node (ROS 2)</text>
+  <g font-size="12" fill="#3b4a56">
+    <text x="434" y="110">subscribe · validate · rate-limit</text>
+    <text x="434" y="128">adapter registry + raw-CDR fallback</text>
+    <text x="434" y="146">LiDAR 1.8 MB → 245 KB (voxel 0.2 m)</text>
+    <text x="434" y="164">camera 14 MB → 55 KB JPEG</text>
+  </g>
+  <text x="434" y="183" font-size="11.5" font-family="Menlo, Consolas, monospace" fill="#2563c9">mission_link_bridge</text>
+
+  <line x1="561" y1="192" x2="561" y2="222" stroke="#15202b" stroke-width="1.8" marker-end="url(#h)"/>
+  <text x="572" y="212" font-size="11.5" font-family="Menlo, Consolas, monospace" fill="#55636f">publish()</text>
+
+  <rect x="418" y="226" width="286" height="160" rx="8" fill="#dcf2ec" stroke="#0f8a72" stroke-width="1.5"/>
+  <text x="434" y="252" font-size="15" font-weight="700" fill="#15202b">LinkClient: transmission class</text>
+  <g font-size="12" fill="#3b4a56">
+    <text x="434" y="274">bounded queue per channel, by priority</text>
+    <text x="434" y="292">reliable: ACK + retransmit + resume</text>
+    <text x="434" y="310">fragments + preemption · 16 KiB cap</text>
+    <text x="434" y="328">heartbeat · liveness · back-off reconnect</text>
+    <text x="434" y="346">own I/O thread: ROS never waits</text>
+  </g>
+  <text x="434" y="374" font-size="11.5" font-family="Menlo, Consolas, monospace" fill="#0f8a72">mission_link_core (no ROS)</text>
+
+  <!-- Network -->
+  <line x1="704" y1="276" x2="790" y2="276" stroke="#0f8a72" stroke-width="3" marker-end="url(#hn)"/>
+  <text x="754" y="264" text-anchor="middle" font-size="11.5" font-family="Menlo, Consolas, monospace" fill="#0f8a72">TCP :9750</text>
+  <line x1="790" y1="330" x2="708" y2="330" stroke="#b4660b" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#hb)"/>
+  <text x="754" y="350" text-anchor="middle" font-size="11.5" font-family="Menlo, Consolas, monospace" fill="#b4660b">ACK · echo</text>
+
+  <!-- Server -->
+  <rect x="794" y="176" width="192" height="196" rx="8" fill="#fbeedc" stroke="#b4660b" stroke-width="1.5"/>
+  <text x="890" y="204" text-anchor="middle" font-size="15" font-weight="700" fill="#15202b">Mission Planner</text>
+  <text x="890" y="222" text-anchor="middle" font-size="15" font-weight="700" fill="#15202b">server</text>
+  <g font-size="12" fill="#3b4a56">
+    <text x="808" y="248">header + payload CRC</text>
+    <text x="808" y="268">reassemble fragments</text>
+    <text x="808" y="288">ACK + de-duplicate</text>
+    <text x="808" y="308">sessions · timeouts</text>
+    <text x="808" y="328">print RX lines + stats</text>
+  </g>
+  <text x="808" y="360" font-size="11.5" font-family="Menlo, Consolas, monospace" fill="#b4660b">mission_link_server</text>
+</svg>

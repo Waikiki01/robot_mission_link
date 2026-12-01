@@ -154,37 +154,10 @@ in milliseconds without a ROS graph.
 
 ### 3.2 Component view
 
-```mermaid
-flowchart LR
-  subgraph ROS2["mission_link_bridge (ROS 2 node)"]
-    direction TB
-    SUB["Subscriptions<br/>(1 callback group / channel)"]
-    REG["AdapterRegistry<br/>Imu · NavSatFix · PointCloud2 · Image<br/>CompressedImage · Odometry · Generic(raw CDR)"]
-    SINK["ChannelRuntime (ChannelSink)<br/>rate limit · stats · TX log"]
-    CFG["BridgeConfig<br/>(validated parameters)"]
-    DIAG["/diagnostics"]
-    SUB --> REG --> SINK
-    CFG -.-> SUB
-  end
+![Architecture: ROS 2 topics feed the bridge node, which hands messages to LinkClient; LinkClient sends them over TCP to the Mission Planner server, which returns ACKs and heartbeat echoes](docs/architecture.svg)
 
-  subgraph CORE["mission_link_core (no ROS)"]
-    direction TB
-    LC["LinkClient — the separate transmission class<br/>bounded per-channel queues · priority scheduler<br/>ACK/retransmit · heartbeat · back-off"]
-    CODEC["codec + FrameEncoder/Decoder<br/>protobuf · CRC-32 · resync"]
-    TR["Transport (interface)<br/>└ TcpTransport (non-blocking)"]
-    LC --> CODEC --> TR
-  end
-
-  subgraph SRV["mission_link_server (no ROS)"]
-    MS["MissionServer<br/>poll() loop · sessions · ACK · dedup"]
-    OBS["ServerObserver<br/>└ ConsoleReporter (terminal)"]
-    MS --> OBS
-  end
-
-  SINK -- "publish(channel, SensorData)<br/>(non-blocking)" --> LC
-  TR == "TCP :9750" ==> MS
-  SINK -.-> DIAG
-```
+Everything inside the dashed box runs on the robot in one process. Only the
+TCP link crosses the network.
 
 ### 3.3 Key classes
 
