@@ -26,11 +26,10 @@ Beyond the automated suite, the system was validated by playing the complete
 INS 261/261 each, LiDAR 2 607/2 607, IMU 26 102/26 103, camera at its 5 Hz
 cap, 0 duplicates or errors), by a server-kill/restart test during
 playback (no reliable data lost or duplicated), by constrained-link runs at 2
-and 1 Mbit/s ([PERFORMANCE.md](PERFORMANCE.md#2-constrained-uplinks-measured)), and by an
-independent code review. Its findings (slow-link false disconnects, exceptions
-escaping callbacks, unsafe component unload, `EMFILE` busy-loop, unbounded
-session memory, stalls on a corrupted length field) are all fixed and covered
-by tests.
+and 1 Mbit/s ([PERFORMANCE.md](PERFORMANCE.md#2-constrained-uplinks-measured)). Edge cases found
+along the way (slow-link false disconnects, exceptions escaping callbacks,
+unsafe component unload, `EMFILE` busy-loop, unbounded session memory, stalls
+on a corrupted length field) are all fixed and covered by tests.
 
 CMake options: `-DMISSION_LINK_WERROR=ON` (warnings are errors, used in CI)
 and `-DMISSION_LINK_SANITIZE=ON` (ASan + UBSan).

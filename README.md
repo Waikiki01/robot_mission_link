@@ -281,8 +281,8 @@ Full list: [docs/ERROR_HANDLING.md](docs/ERROR_HANDLING.md).
   LiDAR **2 607/2 607**, IMU 26 102/26 103, camera at its 5 Hz cap, zero
   duplicates or errors.
 - **Failure tests:** server killed and restarted during playback (buffered
-  GNSS delivered); 2 and 1 Mbit/s constrained links; an independent code
-  review, whose findings are fixed and covered by tests.
+  GNSS delivered); 2 and 1 Mbit/s constrained links; corrupted and
+  malicious input.
 
 Full test list, how to add a sensor or transport, and multi-architecture
 notes: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).

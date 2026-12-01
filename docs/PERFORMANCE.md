@@ -54,7 +54,7 @@ With the final design, IMU and all position data keep their full rate on the
 priority order. On a 1 Mbit/s link GNSS stays at ~0.5 s. On an unconstrained
 link fragmentation costs nothing measurable (GNSS 0.1 ms, LiDAR 10 Hz).
 
-The same weakness also caused **false disconnects**. An independent review
+The same weakness also caused **false disconnects**. A stress test
 reproduced it: a 400 KB frame on a 100 KB/s link delayed the heartbeat echo
 past the liveness timeout, giving 4 reconnects in 20 s. Two fixes now prevent
 it. Heartbeats wait at most one fragment, and data bytes the peer is still
